@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Emberdeep</title>
+<meta name="description" content="Emberdeep is a multiplayer pixel-art fantasy tabletop role-playing game with d20 dice combat for up to five players and a dungeon master. The DM builds maps, places monsters and treasure, narrates scenes and calls for ability checks while players control heroes from twelve SRD classes, nine races, six ability scores, skills, spells with slots, conditions, death saves, weapons and armor. Turn-based initiative combat on a torch-lit grid, like a virtual tabletop or a pen-and-paper RPG.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+  <h1>Emberdeep</h1>
+  <span class="chip" id="roleChip" hidden></span>
+  <span class="muted" id="netLine"></span>
+  <span class="chip code" id="codeChip" hidden></span>
+  <button class="btn small" type="button" id="btnInvite" hidden>Copy invite link</button>
+  <button class="btn small" type="button" id="btnSaveFile" hidden>Save file</button>
+  <button class="btn small" type="button" id="btnSound" aria-pressed="true">Sound on</button>
+  <button class="btn small" type="button" id="btnMusic" aria-pressed="false">Music off</button>
+  <button class="btn small" type="button" id="btnLeave" hidden>Leave table</button>
+</header>
+
+<main>
+  <!-- ============ Lobby ============ -->
+  <section id="lobby">
+    <p class="lede">A tabletop dungeon crawl for up to five heroes and one Dungeon Master. The DM builds each scene, places the monsters and treasure, and narrates. Players roll a d20 for every swing, spell and saving throw.</p>
+    <div class="roles">
+      <article class="role-card">
+        <canvas width="32" height="32" data-sprite="dragon"></canvas>
+        <h2>Dungeon Master</h2>
+        <p>Build maps, place monsters and loot, narrate scenes, call for ability checks and run the monsters. Players join from their own devices.</p>
+        <p class="note" id="dmNote">Connecting…</p>
+        <div class="row">
+          <button class="btn primary" type="button" id="btnDmResume" hidden>Resume campaign</button>
+          <button class="btn primary" type="button" id="btnDmNew" disabled>New campaign</button>
+        </div>
+        <div class="row">
+          <button class="btn small" type="button" id="btnLoadFile">Load campaign file</button>
+          <input type="file" id="loadFile" accept=".json,application/json" hidden>
+        </div>
+      </article>
+      <article class="role-card">
+        <canvas width="32" height="32" data-sprite="paladin"></canvas>
+        <h2>Player</h2>
+        <p>Join the DM's table with your own hero. Up to five players can join, each on their own device.</p>
+        <div class="row joinrow">
+          <label for="roomCode" class="sr">Room code</label>
+          <input type="text" id="roomCode" maxlength="9" placeholder="Room code" autocomplete="off" spellcheck="false">
+          <button class="btn" type="button" id="btnJoin">Join table</button>
+        </div>
+        <p class="note" id="playerNote">Connecting…</p>
+        <div class="row">
+          <button class="btn primary" type="button" id="btnPlayerGo" disabled>Create your hero</button>
+        </div>
+      </article>
+      <article class="role-card">
+        <canvas width="32" height="32" data-sprite="bard"></canvas>
+        <h2>One screen</h2>
+        <p>Play every role on this device. You are the DM and can add up to five heroes and pass the screen around. Nothing is shared.</p>
+        <p class="note">Works anywhere, even offline.</p>
+        <div class="row">
+          <button class="btn primary" type="button" id="btnLocal">Play on one screen</button>
+        </div>
+      </article>
+    </div>
+    <p class="small muted">To play together, the DM starts a campaign and gets a room code. Players open this site on their own devices, type the code and join. The DM's tab runs the game, so keep it open while you play. The campaign is saved in the DM's browser; use Save file to back it up.</p>
+  </section>
+
+  <!-- ============ Character creator ============ -->
+  <section id="creator" hidden>
+    <h2 class="sec-title">Create your hero</h2>
+    <div class="creator-grid">
+      <div class="panel">
+        <label class="field" for="heroName">Name</label>
+        <input id="heroName" type="text" maxlength="20" placeholder="Thorin Ashbeard" autocomplete="off">
+        <label class="field" for="heroRace">Race</label>
+        <select id="heroRace"></select>
+        <p class="small muted" id="raceTrait"></p>
+        <h3>Class</h3>
+        <div class="class-grid" id="classGrid"></div>
+      </div>
+      <div class="panel">
+        <div class="cr-head">
+          <canvas id="crSprite" width="48" height="48"></canvas>
+          <div>
+            <h3 id="crClass">Fighter</h3>
+            <p id="crBlurb" class="muted"></p>
+          </div>
+        </div>
+        <h3>Ability scores</h3>
+        <div class="abil-grid" id="crAbil"></div>
+        <div class="row" role="group" aria-label="How to set ability scores">
+          <button class="btn" type="button" id="btnArray">Standard array</button>
+          <button class="btn" type="button" id="btnRoll">Roll 4d6, drop lowest</button>
+          <button class="btn" type="button" id="btnPoint">Point buy</button>
+          <button class="btn" type="button" id="btnQuick">Quick build</button>
+        </div>
+        <p class="small muted" id="pbNote"></p>
+        <label class="field" for="heroWeapon">Starting weapon</label>
+        <select id="heroWeapon"></select>
+        <dl class="kv" id="crDerived"></dl>
+        <p class="small" id="crAbility"></p>
+        <p class="small" id="crSpells"></p>
+        <div class="row">
+          <button class="btn primary" type="button" id="btnCreate">Join the table</button>
+          <button class="btn" type="button" id="btnCrBack">Back</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ Game ============ -->
+  <section id="game" hidden>
+    <div class="scene" id="sceneBox">
+      <h2 id="scTitle"></h2>
+      <p id="scText"></p>
+    </div>
+    <div class="game-grid">
+      <div class="left">
+        <div class="turnline">
+          <span id="turnText">Exploring</span>
+          <div id="tracker" aria-label="Initiative order"></div>
+        </div>
+        <div class="stage">
+          <canvas id="view" width="720" height="528" aria-label="Dungeon map"></canvas>
+          <div class="stage-tools">
+            <button class="btn tiny" type="button" id="btnZoomIn" aria-label="Zoom in">+</button>
+            <button class="btn tiny" type="button" id="btnZoomOut" aria-label="Zoom out">−</button>
+            <button class="btn tiny" type="button" id="btnFollow">Follow</button>
+          </div>
+          <div id="toast" role="status" hidden></div>
+        </div>
+        <div id="askBar"></div>
+        <div class="actionbar">
+          <div class="dicecol">
+            <div id="die" aria-label="Last d20 roll">20</div>
+          </div>
+          <div class="acts">
+            <div class="row">
+              <label class="sr" for="actAs">Acting as</label>
+              <select id="actAs" hidden></select>
+              <label class="sr" for="equipSel">Equipped weapon</label>
+              <select id="equipSel"></select>
+            </div>
+            <div class="row" id="actRow">
+              <button class="btn" type="button" id="btnSpells" aria-haspopup="true">Spells</button>
+              <button class="btn" type="button" id="btnActs" aria-haspopup="true">Actions</button>
+              <button class="btn" type="button" id="btnAbility">Ability</button>
+              <button class="btn" type="button" id="btnDash">Dash</button>
+              <button class="btn" type="button" id="btnPotion">Potion</button>
+              <button class="btn" type="button" id="btnEnd">End turn</button>
+              <button class="btn primary" type="button" id="btnDeath" hidden>Roll death save</button>
+              <button class="btn primary" type="button" id="btnHitDie" hidden>Spend a hit die</button>
+            </div>
+            <div id="spellMenu" class="spellmenu" hidden></div>
+            <div id="actMenu" class="spellmenu" hidden></div>
+            <p class="hint" id="hint"></p>
+          </div>
+        </div>
+        <div id="tray" class="tray" aria-live="polite"><p class="muted small">Rolls show here: every die, every modifier, the target and the result.</p></div>
+      </div>
+
+      <aside class="side">
+        <div class="tabs" role="tablist">
+          <button type="button" role="tab" class="tab on" data-tab="sheet">Hero</button>
+          <button type="button" role="tab" class="tab" data-tab="bag">Bag</button>
+          <button type="button" role="tab" class="tab" data-tab="party">Party</button>
+          <button type="button" role="tab" class="tab" data-tab="log">Log</button>
+          <button type="button" role="tab" class="tab" data-tab="chat" id="tabChat">Chat</button>
+          <button type="button" role="tab" class="tab" data-tab="journal">Journal</button>
+          <button type="button" role="tab" class="tab" data-tab="dm" id="tabDm" hidden>DM</button>
+        </div>
+        <div class="panel tabpanel" id="tab-sheet"></div>
+        <div class="panel tabpanel" id="tab-bag" hidden></div>
+        <div class="panel tabpanel" id="tab-party" hidden></div>
+        <div class="panel tabpanel" id="tab-log" hidden><ol id="log" aria-live="polite"></ol></div>
+        <div class="panel tabpanel" id="tab-chat" hidden>
+          <ol id="chatList" class="chat"></ol>
+          <div class="chatbar">
+            <label class="sr" for="chatTo">Send to</label>
+            <select id="chatTo"></select>
+            <label class="sr" for="chatText">Message</label>
+            <input id="chatText" type="text" maxlength="200" placeholder="Say something…" autocomplete="off">
+            <button class="btn small primary" type="button" id="btnChat">Send</button>
+          </div>
+          <p class="small muted" id="chatNote"></p>
+        </div>
+        <div class="panel tabpanel" id="tab-journal" hidden></div>
+        <div class="panel tabpanel" id="tab-dm" hidden>
+          <div class="dm-sub">
+            <button type="button" class="sub on" data-sub="scene">Scene</button>
+            <button type="button" class="sub" data-sub="build">Build</button>
+            <button type="button" class="sub" data-sub="fight">Combat</button>
+            <button type="button" class="sub" data-sub="heroes">Heroes</button>
+            <button type="button" class="sub" data-sub="enc">Encounter</button>
+            <button type="button" class="sub" data-sub="best">Bestiary</button>
+            <button type="button" class="sub" data-sub="forge">Forge</button>
+            <button type="button" class="sub" data-sub="quests">Quests</button>
+            <button type="button" class="sub" data-sub="camp">Campaign</button>
+          </div>
+
+          <div class="dm-pane" id="dm-scene">
+            <label class="field" for="dmTitle">Scene title</label>
+            <input id="dmTitle" type="text" maxlength="60" placeholder="The Drowned Chapel">
+            <label class="field" for="dmText">Narration</label>
+            <textarea id="dmText" rows="4" maxlength="600" placeholder="Cold water laps at your boots. Somewhere ahead, something is chanting."></textarea>
+            <button class="btn primary wide" type="button" id="btnNarrate">Read to the players</button>
+            <h3>Map</h3>
+            <div class="two">
+              <div>
+                <label class="field" for="dmTheme">Look</label>
+                <select id="dmTheme">
+                  <option value="0">Stone halls</option>
+                  <option value="1">Mossy caves</option>
+                  <option value="2">Infernal depths</option>
+                  <option value="3">Forest</option>
+                  <option value="4">Town</option>
+                </select>
+              </div>
+              <div>
+                <label class="field" for="dmDepth">Danger (depth)</label>
+                <select id="dmDepth">
+                  <option value="1">1 · rats, goblins</option>
+                  <option value="2">2 · bandits, undead</option>
+                  <option value="3">3 · orcs, cultists</option>
+                  <option value="4">4 · wraiths, ogres</option>
+                  <option value="5">5 · trolls</option>
+                  <option value="6">6 · dragon's lair</option>
+                </select>
+              </div>
+            </div>
+            <label class="check"><input type="checkbox" id="dmPopulate" checked> Fill with monsters and loot</label>
+            <div class="row">
+              <button class="btn" type="button" id="btnGenRandom">Random dungeon</button>
+              <button class="btn" type="button" id="btnGenCave">Cave</button>
+              <button class="btn" type="button" id="btnGenHall">Empty hall</button>
+              <button class="btn" type="button" id="btnGenBlank">Blank (build it)</button>
+            </div>
+            <label class="field" for="dmMusic">Music for everyone</label>
+            <select id="dmMusic"></select>
+            <label class="field" for="dmAmb">Light</label>
+            <select id="dmAmb"><option value="0">Dark (torches and lanterns matter)</option><option value="1">Dim</option><option value="2">Bright (daylight)</option></select>
+            <h3>Map library</h3>
+            <div class="row">
+              <label class="sr" for="mapName">Map name</label>
+              <input id="mapName" type="text" maxlength="30" placeholder="Crypt, level 1">
+              <button class="btn" type="button" id="btnMapSave">Save this map</button>
+            </div>
+            <p class="small muted">Saves the walls, props, traps, items and monsters, up to 8 maps. Load one to switch scenes.</p>
+            <ul class="list" id="mapList"></ul>
+            <button class="btn" type="button" id="btnGather">Bring the party to the start point</button>
+            <h3>Table rules</h3>
+            <label class="check"><input type="checkbox" id="dmFog"> Fog of war</label>
+            <label class="check"><input type="checkbox" id="dmAutoCombat"> Start combat when monsters are spotted</label>
+            <label class="check"><input type="checkbox" id="dmAutoMon"> Monsters take their turns automatically</label>
+            <label class="check"><input type="checkbox" id="dmSeeAll"> I see the whole map (players only see what heroes see)</label>
+          </div>
+
+          <div class="dm-pane" id="dm-build" hidden>
+            <p class="small muted">Pick a tool, then click or drag on the map. Drag with the right mouse button to pan.</p>
+            <div class="tools" id="toolGrid"></div>
+            <div id="monOpts" hidden>
+              <label class="field" for="monType">Monster</label>
+              <select id="monType"></select>
+              <label class="field" for="monName">Name shown to players (optional)</label>
+              <input id="monName" type="text" maxlength="24" placeholder="Grizzik the Goblin Boss">
+              <div class="two">
+                <div><label class="field" for="monHp">HP (blank = normal)</label><input id="monHp" type="number" min="1" max="999"></div>
+                <div><label class="field" for="monAc">AC (blank = normal)</label><input id="monAc" type="number" min="1" max="30"></div>
+              </div>
+              <p class="small muted" id="monInfo"></p>
+            </div>
+            <div id="propOpts" hidden>
+              <label class="field" for="propType">Prop</label>
+              <select id="propType"></select>
+              <p class="small muted" id="propInfo"></p>
+            </div>
+            <div id="trapOpts" hidden>
+              <label class="field" for="trapType">Trap</label>
+              <select id="trapType"></select>
+              <label class="field" for="trapDc">DC (spot, save and disarm)</label>
+              <input id="trapDc" type="number" min="5" max="25">
+              <p class="small muted">Players don't see a trap until someone spots it. You see hidden ones with dashed outlines.</p>
+            </div>
+            <div class="row">
+              <label class="field" for="brushSize">Brush</label>
+              <select id="brushSize"><option value="1">1 square</option><option value="3">3 × 3</option></select>
+              <button class="btn" type="button" id="btnUndo">Undo</button>
+            </div>
+            <div id="itemOpts" hidden>
+              <label class="field" for="itemType">Item</label>
+              <select id="itemType"></select>
+              <label class="field" for="itemName">Treasure name (for custom treasure)</label>
+              <input id="itemName" type="text" maxlength="30" placeholder="Silver key with a raven crest">
+              <label class="field" for="itemRar">Treasure rarity</label>
+              <select id="itemRar"></select>
+            </div>
+          </div>
+
+          <div class="dm-pane" id="dm-fight" hidden>
+            <p class="small" id="dmFightState"></p>
+            <div class="row">
+              <button class="btn primary" type="button" id="btnStartCombat">Roll initiative</button>
+              <button class="btn" type="button" id="btnNextTurn">Next turn</button>
+              <button class="btn" type="button" id="btnEndCombat">End combat</button>
+            </div>
+            <div class="row">
+              <button class="btn" type="button" id="btnRunMon">Monsters act now</button>
+            </div>
+            <p class="small muted">To control a monster yourself, choose "Monsters (DM)" in the acting-as menu under the map, click a monster, then click a square to move it or a hero to attack.</p>
+            <h3>Conditions and hit points</h3>
+            <label class="field" for="dmWho">Creature</label>
+            <select id="dmWho"></select>
+            <div class="two">
+              <div><label class="field" for="dmCond">Condition</label><select id="dmCond"></select></div>
+              <div><label class="field" for="dmCondR">Rounds</label><input id="dmCondR" type="number" min="1" max="999" value="10"></div>
+            </div>
+            <div class="row">
+              <button class="btn" type="button" id="btnCondAdd">Add</button>
+              <button class="btn" type="button" id="btnCondDel">Remove</button>
+              <button class="btn" type="button" id="btnCondClear">Clear all</button>
+            </div>
+            <div class="row">
+              <button class="btn" type="button" data-whp="-10">−10 HP</button>
+              <button class="btn" type="button" data-whp="-5">−5</button>
+              <button class="btn" type="button" data-whp="5">+5</button>
+              <button class="btn" type="button" data-whp="10">+10 HP</button>
+            </div>
+            <p class="small" id="dmWhoInfo"></p>
+            <h3>Secret roll</h3>
+            <div class="row">
+              <label class="sr" for="secretDice">Dice</label>
+              <input id="secretDice" type="text" maxlength="20" value="1d20+0" class="narrow">
+              <button class="btn" type="button" id="btnSecret">Roll secretly</button>
+            </div>
+            <ol class="secret" id="secretList"></ol>
+          </div>
+
+          <div class="dm-pane" id="dm-heroes" hidden>
+            <button class="btn wide" type="button" id="btnAddHero">Add a hero on this device</button>
+            <label class="field" for="dmHero">Hero</label>
+            <select id="dmHero"></select>
+            <div class="row">
+              <button class="btn" type="button" data-hp="-5">−5 HP</button>
+              <button class="btn" type="button" data-hp="-1">−1</button>
+              <button class="btn" type="button" data-hp="1">+1</button>
+              <button class="btn" type="button" data-hp="5">+5 HP</button>
+              <button class="btn" type="button" id="btnRevive">Full heal</button>
+            </div>
+            <h3>Give</h3>
+            <label class="field" for="giveSel">Reward</label>
+            <select id="giveSel"></select>
+            <label class="field" for="giveName">Treasure name (for custom treasure)</label>
+            <input id="giveName" type="text" maxlength="30" placeholder="Map to the Sunken Vault">
+            <label class="field" for="giveRar">Treasure rarity</label>
+            <select id="giveRar"></select>
+            <button class="btn wide" type="button" id="btnGive">Give to hero</button>
+            <h3>Ask for a check</h3>
+            <div class="two">
+              <div>
+                <label class="field" for="askAb">Skill or ability</label>
+                <select id="askAb"></select>
+              </div>
+              <div>
+                <label class="field" for="askDc">DC</label>
+                <select id="askDc"><option>5</option><option>10</option><option selected>12</option><option>15</option><option>18</option><option>20</option></select>
+              </div>
+            </div>
+            <label class="field" for="askWhy">What for</label>
+            <input id="askWhy" type="text" maxlength="60" placeholder="Climb the slick chapel wall">
+            <label class="check"><input type="checkbox" id="askAll"> Ask the whole party</label>
+            <label class="check"><input type="checkbox" id="askSave"> Saving throw instead of a check</label>
+            <label class="check"><input type="checkbox" id="askSecret"> Secret: only I see the result</label>
+            <button class="btn wide" type="button" id="btnAsk">Ask</button>
+            <button class="btn wide danger" type="button" id="btnKick">Remove hero from the table</button>
+          </div>
+
+          <div class="dm-pane" id="dm-enc" hidden>
+            <p class="small muted">Build a fight and launch it in a few clicks. <span id="encTimer"></span></p>
+            <label class="field" for="encName">Name</label>
+            <input id="encName" type="text" maxlength="40" placeholder="Goblin ambush">
+            <div class="two">
+              <div><label class="field" for="encMon">Monster</label><select id="encMon"></select></div>
+              <div><label class="field" for="encN">How many</label><input id="encN" type="number" min="1" max="20" value="3"></div>
+            </div>
+            <button class="btn wide" type="button" id="btnEncAdd">Add to encounter</button>
+            <ul class="list" id="encList"></ul>
+            <div class="meter" id="encMeter"><i></i></div>
+            <p class="small" id="encRate"></p>
+            <label class="field" for="encTitle">Scene card title (optional)</label>
+            <input id="encTitle" type="text" maxlength="60" placeholder="Eyes in the dark">
+            <label class="field" for="encText">Read-aloud text (optional)</label>
+            <textarea id="encText" rows="3" maxlength="600" placeholder="Yellow eyes blink open between the pillars."></textarea>
+            <label class="check"><input type="checkbox" id="encFight" checked> Roll initiative on launch</label>
+            <p class="small muted" id="encSpot">Foes appear in sight of the party, about 6 squares away. <button class="btn tiny" type="button" id="btnEncSpot">Pick a spot on the map</button></p>
+            <div class="row">
+              <button class="btn primary" type="button" id="btnEncGo">Launch</button>
+              <button class="btn" type="button" id="btnEncSave">Save to board</button>
+              <button class="btn" type="button" id="btnEncClear">Clear</button>
+            </div>
+            <h3>Session board</h3>
+            <ul class="list" id="boardList"></ul>
+          </div>
+
+          <div class="dm-pane" id="dm-best" hidden>
+            <p class="small muted">Make your own monster or boss from an SRD template. It joins the monster lists for Build and Encounter.</p>
+            <div class="two">
+              <div><label class="field" for="bBase">Start from</label><select id="bBase"></select></div>
+              <div><label class="field" for="bName">Name</label><input id="bName" type="text" maxlength="30" placeholder="Gorbag the Red"></div>
+            </div>
+            <div class="cr-head"><canvas id="bPrev" width="48" height="48"></canvas><div><label class="field" for="bCol">Main color</label><input id="bCol" type="color" value="#8ab544"></div></div>
+            <div class="three">
+              <div><label class="field" for="bHp">HP</label><input id="bHp" type="number" min="1" max="999"></div>
+              <div><label class="field" for="bAc">AC</label><input id="bAc" type="number" min="1" max="30"></div>
+              <div><label class="field" for="bAtk">To hit</label><input id="bAtk" type="number" min="-5" max="20"></div>
+              <div><label class="field" for="bDn">Damage dice</label><input id="bDn" type="number" min="1" max="20"></div>
+              <div><label class="field" for="bDs">Die</label><select id="bDs"><option>4</option><option>6</option><option>8</option><option>10</option><option>12</option></select></div>
+              <div><label class="field" for="bDb">+ bonus</label><input id="bDb" type="number" min="-5" max="30"></div>
+              <div><label class="field" for="bDt">Damage type</label><select id="bDt"></select></div>
+              <div><label class="field" for="bSp">Speed (squares)</label><input id="bSp" type="number" min="0" max="16"></div>
+              <div><label class="field" for="bR">Range (0 = melee)</label><input id="bR" type="number" min="0" max="30"></div>
+              <div><label class="field" for="bXp">XP</label><input id="bXp" type="number" min="0" max="100000"></div>
+              <div><label class="field" for="bCr">CR</label><input id="bCr" type="text" maxlength="5"></div>
+              <div><label class="field" for="bRegen">Regen / turn</label><input id="bRegen" type="number" min="0" max="50" value="0"></div>
+            </div>
+            <label class="check"><input type="checkbox" id="bUndead"> Undead</label>
+            <label class="check"><input type="checkbox" id="bHum"> Humanoid (Hold Person, Charm Person)</label>
+            <h3>Boss options</h3>
+            <div class="two">
+              <div><label class="field" for="bLeg">Legendary actions per round</label><select id="bLeg"><option value="0">None</option><option>1</option><option>2</option><option>3</option></select></div>
+              <div><label class="field" for="bPhAt">New phase at HP %</label><input id="bPhAt" type="number" min="0" max="95" value="0"></div>
+            </div>
+            <label class="field" for="bPhBanner">Phase banner</label>
+            <input id="bPhBanner" type="text" maxlength="40" placeholder="The wyrm rises!">
+            <div class="three">
+              <div><label class="field" for="bPhAtk">+ to hit</label><input id="bPhAtk" type="number" min="0" max="10" value="2"></div>
+              <div><label class="field" for="bPhHeal">Heals</label><input id="bPhHeal" type="number" min="0" max="999" value="0"></div>
+              <div><label class="field" for="bPhN">Summons</label><input id="bPhN" type="number" min="0" max="6" value="0"></div>
+            </div>
+            <label class="field" for="bPhSum">Summoned monster</label>
+            <select id="bPhSum"></select>
+            <p class="small" id="bRate"></p>
+            <button class="btn primary wide" type="button" id="btnBSave">Save to bestiary</button>
+            <ul class="list" id="bList"></ul>
+          </div>
+
+          <div class="dm-pane" id="dm-forge" hidden>
+            <p class="small muted">Forge a magic weapon. It shows in the Give and Item lists.</p>
+            <div class="two">
+              <div><label class="field" for="fBase">Weapon</label><select id="fBase"></select></div>
+              <div><label class="field" for="fName">Name</label><input id="fName" type="text" maxlength="30" placeholder="Emberbrand"></div>
+            </div>
+            <div class="three">
+              <div><label class="field" for="fPlus">Bonus</label><select id="fPlus"><option value="0">+0</option><option value="1">+1</option><option value="2">+2</option><option value="3">+3</option></select></div>
+              <div><label class="field" for="fExN">Extra dice</label><select id="fExN"><option value="0">None</option><option>1</option><option>2</option><option>3</option></select></div>
+              <div><label class="field" for="fExS">Die</label><select id="fExS"><option>4</option><option selected>6</option><option>8</option><option>10</option></select></div>
+            </div>
+            <div class="two">
+              <div><label class="field" for="fExT">Extra damage type</label><select id="fExT"></select></div>
+              <div><label class="field" for="fRar">Rarity</label><select id="fRar"></select></div>
+            </div>
+            <label class="field" for="fDesc">Description</label>
+            <input id="fDesc" type="text" maxlength="160" placeholder="Forged in the deep vents. Warm even in snow.">
+            <p class="small" id="fPower"></p>
+            <button class="btn primary wide" type="button" id="btnFSave">Forge it</button>
+            <ul class="list" id="fList"></ul>
+          </div>
+
+          <div class="dm-pane" id="dm-quests" hidden>
+            <label class="field" for="qName">Quest name</label>
+            <input id="qName" type="text" maxlength="50" placeholder="The Ember Crown">
+            <label class="field" for="qSum">Summary</label>
+            <input id="qSum" type="text" maxlength="240" placeholder="Recover the crown before the cult wakes the dragon.">
+            <h3>Steps</h3>
+            <p class="small muted">Each step can finish by itself: pick what triggers it. "The DM ticks it" leaves it to you.</p>
+            <div id="qStepRows"></div>
+            <button class="btn" type="button" id="btnQStep">+ Add step</button>
+            <div class="two">
+              <div><label class="field" for="qXp">XP each</label><input id="qXp" type="number" min="0" max="100000" value="300"></div>
+              <div><label class="field" for="qGold">Gold each</label><input id="qGold" type="number" min="0" max="100000" value="50"></div>
+            </div>
+            <label class="check"><input type="checkbox" id="qVis" checked> Show it to the players now</label>
+            <label class="check"><input type="checkbox" id="qAuto" checked> Complete and reward automatically when every step is done</label>
+            <label class="field" for="qNarr">When it's complete, read this (optional)</label>
+            <textarea id="qNarr" rows="2" maxlength="600" placeholder="The crown cools in your hands. Far below, something stirs."></textarea>
+            <label class="field" for="qNext">Then reveal this hidden quest</label>
+            <select id="qNext"></select>
+            <button class="btn primary wide" type="button" id="btnQAdd">Add quest</button>
+            <div id="qList"></div>
+          </div>
+
+          <div class="dm-pane" id="dm-camp" hidden>
+            <h3>Rest</h3>
+            <div class="row">
+              <button class="btn" type="button" id="btnShortRest">Short rest</button>
+              <button class="btn" type="button" id="btnLongRest">Long rest</button>
+              <button class="btn primary" type="button" id="btnFinishRest">Finish rest</button>
+            </div>
+            <p class="small muted" id="restNote"></p>
+            <h3>Table</h3>
+            <div class="row">
+              <button class="btn" type="button" id="btnPause">Pause game</button>
+              <button class="btn" type="button" id="btnLevelAll">Level up the party</button>
+            </div>
+            <div class="two">
+              <div><label class="field" for="startLvl">New heroes start at level</label><input id="startLvl" type="number" min="1" max="20" value="1"></div>
+              <div><label class="field">&nbsp;</label><button class="btn" type="button" id="btnStartLvl">Set</button></div>
+            </div>
+            <h3>Session recap</h3>
+            <textarea id="recapText" rows="3" maxlength="1000" placeholder="The party found the Ember Gate and drove off the goblins. Tess nearly died."></textarea>
+            <button class="btn wide" type="button" id="btnRecap">Save recap for the players</button>
+            <h3>DM notes (only you)</h3>
+            <textarea id="dmNotes" rows="4" maxlength="4000" placeholder="Elder Tamsin's brother joined the cult."></textarea>
+            <p class="small muted" id="notesNote"></p>
+            <h3>Backup</h3>
+            <p class="small muted">Download the campaign file and keep it in your Google Drive or Dropbox folder. Anyone can load it later and host.</p>
+            <div class="row">
+              <button class="btn" type="button" id="btnExport">Download campaign</button>
+              <button class="btn" type="button" id="btnShowJson">Show as text</button>
+            </div>
+            <label class="field" for="campJson">Campaign file text</label>
+            <textarea id="campJson" rows="3" placeholder="Paste a campaign file here to load it"></textarea>
+            <div class="row">
+              <label class="btn" for="campFile">Open a file…</label>
+              <input id="campFile" type="file" accept="application/json,.json" class="sr">
+              <button class="btn danger" type="button" id="btnImport">Load into the table</button>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </section>
+</main>
+
+<script src="vendor/peerjs.min.js"></script>
+<script src="net.js"></script>
+<script src="data.js"></script>
+<script src="sprites.js"></script>
+<script src="engine.js"></script>
+<script src="app.js"></script>
+<script src="features.js"></script>
+<script src="music.js"></script>
+<script src="web.js"></script>
+</body>
+</html>
